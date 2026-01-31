@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Venta Noche </title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Ventas</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+        }
+        .input-container {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .input-container input {
+            margin-right: 10px;
+            padding: 5px;
+            font-size: 16px;
+            flex-grow: 1;
+        }
+        .icon {
+            font-size: 24px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        .sales-list {
+            margin-top: 20px;
+        }
+        .sale-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+        }
+        .sale-item div {
+            margin: 0 10px;
+        }
+        .sale-item .amount {
+            font-weight: bold;
+        }
+        .total-icon {
+            font-size: 24px;
+            cursor: pointer;
+            margin-top: 10px;
+            display: block;
+        }
+        .totalAmount {
+            color: red;
+            font-size: 20px;
+        }
+        .selected {
+            background-color: yellow;
+        }
+        .header {
+            display: flex;
+            align-items: center;
+        }
+        .header h1 {
+            margin-right: 10px;
+        }
+        #captureModal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 20px;
+            border: 1px solid #ccc;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        #captureModal input {
+            margin-right: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Registro de Ventas</h1>
+        <span class="icon" id="resetIcon">🚫</span>
+        <span class="icon" id="undoIcon">↩️</span>
+        <span class="icon" id="redoIcon">⤵️</span>
+        <span class="icon" id="saveIcon">💾</span> <!-- Ícono de guardar -->
+        <span class="icon" id="pdfIcon">🔽</span> <!-- Nuevo ícono para PDF -->
+        <span class="icon" id="captureIcon">📷</span>
+    </div>
+    <div class="input-container">
+        <input type="text" id="salesInput" placeholder="Nombre Número">
+    </div>
+    <div class="sales-list" id="salesList"></div>
+    <span class="icon total-icon" id="totalIcon">🪙</span>
+    <span class="icon total-icon" id="selectedTotalIcon">💲 (<span id="selectedCount">0</span>)</span>
+    <div id="totalAmount" class="totalAmount"></div>
+    <div id="selectedTotalAmount" class="totalAmount"></div>
+    <span class="icon total-icon" id="finalTotalIcon">📒</span>
+    <div id="finalTotalAmount" class="totalAmount"></div>
+
+    <div id="captureModal">
+        <label for="captureDate">Ingrese la fecha:</label>
+        <input type="date" id="captureDate">
+        <button id="captureBtn">Capturar</button>
+    </div>
+
+    <!-- Script para generar PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.4.0/jspdf.umd.min.js"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <script>
+        const { jsPDF } = window.jspdf;
+
+        const salesInput = document.getElementById('salesInput');
+        const resetIcon = document.getElementById('resetIcon');
+        const undoIcon = document.getElementById('undoIcon');
+        const redoIcon = document.getElementById('redoIcon');
+        const saveIcon = document.getElementById('saveIcon');
+        const pdfIcon = document.getElementById('pdfIcon');  // Referencia al nuevo ícono de PDF
+        const captureIcon = document.getElementById('captureIcon');
+        const salesList = document.getElementById('salesList');
+        const totalIcon = document.getElementById('totalIcon');
+        const selectedTotalIcon = document.getElementById('selectedTotalIcon');
+        const totalAmount = document.getElementById('totalAmount');
+        const selectedTotalAmount = document.getElementById('selectedTotalAmount');
+        const selectedCount = document.getElementById('selectedCount');
+        const finalTotalIcon = document.getElementById('finalTotalIcon');
+        const finalTotalAmount = document.getElementById('finalTotalAmount');
+        const captureModal = document.getElementById('captureModal');
+        const captureBtn = document.getElementById('captureBtn');
+        const captureDate = document.getElementById('captureDate');
+        let salesData = [];
+        let selectedSales = [];
+        let history = [];
+        let redoHistory = [];
+
+        // Función para generar el PDF
+        function generatePDF() {
+            html2canvas(document.body).then((canvas) => {
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'px',
+                    format: 'a4'
+                });
+                pdf.addImage(imgData, 'PNG', 0, 0, pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight());
+                pdf.save('registro_de_ventas.pdf');
+            });
+        }
+
+        // Función para cargar los datos guardados
+        function loadSavedData() {
+            const savedData = localStorage.getItem('salesData');
+            if (savedData) {
+                salesData = JSON.parse(savedData);
+                renderSales();
+            }
+        }
+
+        // Función para guardar los datos en LocalStorage
+        function saveData() {
+            localStorage.setItem('salesData', JSON.stringify(salesData));
+            alert('Datos guardados exitosamente.');
+        }
+
+        function renderSales() {
+            salesList.innerHTML = '';
+            salesData.forEach((sale, index) => {
+                const saleItem = document.createElement('div');
+                saleItem.classList.add('sale-item');
+                saleItem.innerHTML = `<div>${index + 1}</div><div>${sale.name}</div><div class="amount">${sale.amount}</div><span class="icon" id="selectIcon-${index}">🔴</span><span class="icon" id="deleteIcon-${index}">❌</span>`;
+                saleItem.dataset.index = index;
+                salesList.appendChild(saleItem);
+
+                document.getElementById(`selectIcon-${index}`).addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selectSale(index);
+                });
+                document.getElementById(`deleteIcon-${index}`).addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deleteSale(index);
+                });
+            });
+
+            salesData.forEach((sale, index) => {
+                if (selectedSales.includes(sale)) {
+                    salesList.children[index].classList.add('selected');
+                }
+            });
+
+            updateSelectedCount();
+        }
+
+        function addSale() {
+            const inputValue = salesInput.value.trim();
+            if (!inputValue) return;
+
+            const entries = inputValue.split(','); // Assuming entries are comma-separated
+            entries.forEach(entry => {
+                const parts = entry.trim().split(' ');
+                if (parts.length < 2) return;
+
+                const amount = parseFloat(parts.pop().replace(/,/g, ''));
+                const name = parts.join(' ');
+
+                if (name && !isNaN(amount)) {
+                    history.push({ action: 'add', data: { name, amount } });
+                    redoHistory = [];
+                    salesData.push({ name, amount });
+                }
+            });
+
+            salesInput.value = '';
+            renderSales();
+        }
+
+        function undoAction() {
+            if (history.length > 0) {
+                const lastAction = history.pop();
+                if (lastAction.action === 'add') {
+                    redoHistory.push({ action: 'remove', data: salesData.pop() });
+                } else if (lastAction.action === 'delete') {
+                    salesData.splice(lastAction.index, 0, lastAction.data);
+                    if (lastAction.selected) {
+                        selectedSales.push(lastAction.data);
+                    }
+                    redoHistory.push(lastAction);
+                }
+                renderSales();
+            }
+        }
+
+        function redoAction() {
+            if (redoHistory.length > 0) {
+                const lastRedo = redoHistory.pop();
+                if (lastRedo.action === 'remove') {
+                    history.push({ action: 'add', data: lastRedo.data });
+                    salesData.push(lastRedo.data);
+                } else if (lastRedo.action === 'add') {
+                    const index = salesData.indexOf(lastRedo.data);
+                    history.push({ action: 'delete', data: salesData[index], index, selected: selectedSales.includes(salesData[index]) });
+                    salesData.splice(index, 1);
+                    selectedSales = selectedSales.filter(sale => sale !== lastRedo.data);
+                }
+                renderSales();
+            }
+        }
+
+        function deleteSale(index) {
+            const sale = salesData[index];
+            const wasSelected = selectedSales.includes(sale);
+            selectedSales = selectedSales.filter(s => s !== sale);
+            history.push({ action: 'delete', data: sale, index: index, selected: wasSelected });
+            redoHistory = [];
+            salesData.splice(index, 1);
+            renderSales();
+        }
+
+        function calculateTotal() {
+            const total = salesData.reduce((sum, sale) => {
+                if (sale.amount >= 100 && sale.amount <= 999999) {
+                    return sum + sale.amount;
+                }
+                return sum;
+            }, 0);
+            totalAmount.textContent = `Total: ${total.toLocaleString()}`;
+            renderSales();
+        }
+
+        function selectSale(index) {
+            const saleItem = salesList.children[index];
+            saleItem.classList.toggle('selected');
+            if (saleItem.classList.contains('selected')) {
+                selectedSales.push(salesData[index]);
+            } else {
+                selectedSales = selectedSales.filter(sale => sale !== salesData[index]);
+            }
+            updateSelectedCount();
+        }
+
+        function calculateSelectedTotal() {
+            const total = selectedSales.reduce((sum, sale) => sum + sale.amount, 0);
+            selectedTotalAmount.textContent = `Total transferencias: ${total.toLocaleString()}`;
+            renderSales();
+        }
+
+        function calculateFinalTotal() {
+            const totalIngresos = parseFloat(totalAmount.textContent.replace('Total: ', '').replace(/,/g, '')) || 0;
+            const totalTransferencias = parseFloat(selectedTotalAmount.textContent.replace('Total transferencias: ', '').replace(/,/g, '')) || 0;
+            const finalTotal = totalIngresos - totalTransferencias;
+            finalTotalAmount.textContent = `Final: ${finalTotal.toLocaleString()}`;
+        }
+
+        function updateSelectedCount() {
+            selectedCount.textContent = selectedSales.length;
+        }
+
+        function resetProgram() {
+            salesData = [];
+            selectedSales = [];
+            history = [];
+            redoHistory = [];
+            totalAmount.textContent = '';
+            selectedTotalAmount.textContent = '';
+            finalTotalAmount.textContent = '';
+            renderSales();
+        }
+
+        function captureData() {
+            const date = captureDate.value;
+            if (!date) {
+                alert('Por favor, ingrese una fecha.');
+                return;
+            }
+
+            captureModal.style.display = 'none';
+
+            html2canvas(document.body, {
+                ignoreElements: (element) => element.classList.contains('header') || element.id === 'captureModal',
+            }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `${date}.jpg`;
+                link.href = canvas.toDataURL('image/jpeg');
+                link.click();
+            });
+        }
+
+        salesInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') addSale();
+        });
+
+        totalIcon.addEventListener('click', () => {
+            calculateTotal();
+        });
+
+        selectedTotalIcon.addEventListener('click', () => {
+            calculateSelectedTotal();
+        });
+
+        finalTotalIcon.addEventListener('click', () => {
+            calculateFinalTotal();
+        });
+
+        resetIcon.addEventListener('click', resetProgram);
+        undoIcon.addEventListener('click', undoAction);
+        redoIcon.addEventListener('click', redoAction);
+
+        // Escucha para el ícono de guardar
+        saveIcon.addEventListener('click', saveData);
+
+        // Escucha para el ícono de PDF
+        pdfIcon.addEventListener('click', generatePDF);
+
+        captureIcon.addEventListener('click', () => {
+            captureModal.style.display = 'block';
+        });
+        captureBtn.addEventListener('click', captureData);
+
+        // Cargar los datos guardados al iniciar la página
+        window.addEventListener('load', loadSavedData);
+
+    </script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
